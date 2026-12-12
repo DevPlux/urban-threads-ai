@@ -5,20 +5,21 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
+import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
+import { PrismaModule } from './prisma/prisma.module.js';
+import { ProductsModule } from './products/products.module.js';
 let AppModule = class AppModule {
 };
 AppModule = __decorate([
     Module({
         imports: [
-            ObserveModule.forRoot({
-                appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-                appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-                serviceId: 'backend',
+            ConfigModule.forRoot({
+                isGlobal: true,
             }),
+            PrismaModule,
+            ProductsModule,
         ],
         controllers: [AppController],
         providers: [AppService],

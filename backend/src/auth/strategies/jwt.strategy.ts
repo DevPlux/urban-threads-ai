@@ -37,20 +37,33 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   // ================================
-  // VALIDATE AUTHENTICATED USER
+  // VALIDATE AUTHENTICATED SESSION
   // ================================
 
   async validate(payload: JwtPayload) {
-    if (typeof payload.sub !== 'string' || !payload.sub) {
+    if (
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      !Number.isSafeInteger(payload.tokenVersion) ||
+      payload.tokenVersion < 0
+    ) {
       throw new UnauthorizedException('Invalid access token');
     }
 
-    const user = await this.usersService.findById(payload.sub);
+    const sessionUser = await this.usersService.findSessionById(payload.sub);
 
-    if (!user || user.status !== UserStatus.ACTIVE) {
+    if (!sessionUser || sessionUser.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Account is unavailable');
     }
 
-    return user;
+    if (sessionUser.tokenVersion !== payload.tokenVersion) {
+      throw new UnauthorizedException(
+        'Session is no longer valid. Please log in again.',
+      );
+    }
+
+    const { tokenVersion: _tokenVersion, ...safeUser } = sessionUser;
+
+    return safeUser;
   }
 }

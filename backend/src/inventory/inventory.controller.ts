@@ -1,77 +1,92 @@
 import {
-    Controller,
-    Get,
-    Param,
+  Controller,
+  Get,
+  Patch,
+  Param,
+  Body,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 
 import { InventoryService } from './inventory.service.js';
 
+import { AdjustStockDto } from './dto/adjust-stock.dto.js';
+
 @Controller('inventory')
 export class InventoryController {
-    constructor(
-        private readonly inventoryService: InventoryService,
-    ) {}
+  constructor(private readonly inventoryService: InventoryService) {}
 
-    // ================================
-    // GET ALL INVENTORY
-    // ================================
+  // ================================
+  // GET ALL INVENTORY
+  // ================================
 
-    @Get()
-    findAll() {
-        return this.inventoryService.findAll();
-    }
+  @Get()
+  findAll() {
+    return this.inventoryService.findAll();
+  }
 
-    // ================================
-    // INVENTORY SUMMARY
-    // ================================
+  // ================================
+  // INVENTORY SUMMARY
+  // ================================
 
-    @Get('summary')
-    getSummary() {
-        return this.inventoryService.getSummary();
-    }
+  @Get('summary')
+  getSummary() {
+    return this.inventoryService.getSummary();
+  }
 
-    // ================================
-    // LOW STOCK
-    // ================================
+  // ================================
+  // LOW STOCK
+  // ================================
 
-    @Get('low-stock')
-    findLowStock() {
-        return this.inventoryService.findLowStock();
-    }
+  @Get('low-stock')
+  findLowStock() {
+    return this.inventoryService.findLowStock();
+  }
 
-    // ================================
-    // OUT OF STOCK
-    // ================================
+  // ================================
+  // OUT OF STOCK
+  // ================================
 
-    @Get('out-of-stock')
-    findOutOfStock() {
-        return this.inventoryService.findOutOfStock();
-    }
+  @Get('out-of-stock')
+  findOutOfStock() {
+    return this.inventoryService.findOutOfStock();
+  }
 
-    // ================================
-    // INVENTORY BY SKU
-    // ================================
+  // ================================
+  // INVENTORY BY SKU
+  // ================================
 
-    @Get('sku/:sku')
-    findBySku(@Param('sku') sku: string) {
-        return this.inventoryService.findBySku(sku);
-    }
+  @Get('sku/:sku')
+  findBySku(@Param('sku') sku: string) {
+    return this.inventoryService.findBySku(sku);
+  }
 
-    // ================================
-    // STOCK MOVEMENT HISTORY
-    // ================================
+  // ================================
+  // STOCK MOVEMENT HISTORY
+  // ================================
 
-    @Get(':id/movements')
-    findStockMovements(@Param('id') id: string) {
-        return this.inventoryService.findStockMovements(id);
-    }
+  @Get(':id/movements')
+  findStockMovements(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inventoryService.findStockMovements(id);
+  }
 
-    // ================================
-    // INVENTORY BY ID
-    // ================================
+  // ================================
+  // ADJUST STOCK
+  // ================================
 
-    @Get(':id')
-    findById(@Param('id') id: string) {
-        return this.inventoryService.findById(id);
-    }
+  @Patch(':id/adjust')
+  adjustStock(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdjustStockDto,
+  ) {
+    return this.inventoryService.adjustStock(id, dto);
+  }
+
+  // ================================
+  // INVENTORY BY ID
+  // ================================
+
+  @Get(':id')
+  findById(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inventoryService.findById(id);
+  }
 }

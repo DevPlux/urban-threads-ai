@@ -50,51 +50,45 @@ export class AuthService implements OnModuleInit {
   // ================================
 
   async login(dto: LoginDto) {
-    // bcrypt supports up to 72 password bytes.
-
     if (Buffer.byteLength(dto.password, 'utf8') > 72) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    // Retrieve user from database.
-
     const user = await this.usersService.findByEmailForAuth(dto.email);
-
-    // Verify password even if the account
-    // does not exist.
 
     const passwordHash = user?.passwordHash ?? this.dummyPasswordHash;
 
     const isPasswordValid = await bcrypt.compare(dto.password, passwordHash);
 
-    // Reject invalid credentials and
-    // unavailable accounts.
-
     if (!user || !isPasswordValid || user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    // Update last successful login.
+    // Verify that the account has not changed
+    // during password verification.
 
-    const safeUser = await this.usersService.updateLastLogin(user.id);
+    const sessionUser = await this.usersService.updateLastLogin(
+      user.id,
+      user.tokenVersion,
+    );
 
-    if (safeUser.status !== UserStatus.ACTIVE) {
+    if (sessionUser.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    // Generate JWT payload.
+    // Separate internal session fields
+    // from the public user response.
+
+    const { tokenVersion, ...safeUser } = sessionUser;
 
     const payload: JwtPayload = {
       sub: safeUser.id,
       email: safeUser.email,
       role: safeUser.role,
+      tokenVersion,
     };
 
-    // Sign JWT access token.
-
     const accessToken = await this.jwtService.signAsync(payload);
-
-    // Return safe authentication response.
 
     return {
       message: 'Login successful',

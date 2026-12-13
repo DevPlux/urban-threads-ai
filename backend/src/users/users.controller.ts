@@ -17,6 +17,10 @@ import { CreateStaffDto } from './dto/create-staff.dto.js';
 
 import { UpdateStaffDto } from './dto/update-staff.dto.js';
 
+import { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
+
+import { ResetStaffPasswordDto } from './dto/reset-staff-password.dto.js';
+
 import { Roles } from '../auth/decorators/roles.decorator.js';
 
 @Controller('users')
@@ -66,5 +70,33 @@ export class UsersController {
     @Body() dto: UpdateStaffDto,
   ) {
     return this.usersService.updateStaff(id, dto);
+  }
+
+  // ================================
+  // UPDATE STAFF STATUS
+  // ================================
+
+  @Patch(':id/status')
+  @Header('Cache-Control', 'no-store')
+  updateStaffStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+
+    @Body() dto: UpdateStaffStatusDto,
+  ) {
+    return this.usersService.updateStaffStatus(id, dto);
+  }
+
+  // ================================
+  // RESET STAFF PASSWORD
+  // ================================
+
+  @Patch(':id/password')
+  @Header('Cache-Control', 'no-store')
+  resetStaffPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+
+    @Body() dto: ResetStaffPasswordDto,
+  ) {
+    return this.usersService.resetStaffPassword(id, dto);
   }
 }

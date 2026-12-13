@@ -6,6 +6,7 @@ import { AppService } from './app.service.js';
 
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductsModule } from './products/products.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { ProductsModule } from './products/products.module.js';
 
     PrismaModule,
     ProductsModule,
+    InventoryModule,
   ],
 
   controllers: [AppController],

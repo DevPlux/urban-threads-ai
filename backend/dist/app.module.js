@@ -12,6 +12,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductsModule } from './products/products.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { UsersModule } from './users/users.module.js';
 let AppModule = class AppModule {
 };
 AppModule = __decorate([
@@ -24,6 +26,8 @@ AppModule = __decorate([
             ProductsModule,
             InventoryModule,
             CategoriesModule,
+            UsersModule,
+            AuthModule,
         ],
         controllers: [AppController],
         providers: [AppService],

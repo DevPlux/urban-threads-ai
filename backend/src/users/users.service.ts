@@ -16,6 +16,12 @@ import { CreateStaffDto } from './dto/create-staff.dto.js';
 
 import { UpdateStaffDto } from './dto/update-staff.dto.js';
 
+import { UpdateStaffStatusDto } from './dto/update-staff-status.dto.js';
+
+import { ResetStaffPasswordDto } from './dto/reset-staff-password.dto.js';
+
+import { UnauthorizedException } from '@nestjs/common';
+
 // ================================
 // SAFE USER RESPONSE FIELDS
 // ================================
@@ -53,6 +59,7 @@ export class UsersService {
       select: {
         ...safeUserSelect,
         passwordHash: true,
+        tokenVersion: true,
       },
     });
   }
@@ -73,16 +80,34 @@ export class UsersService {
   // FIND SAFE USER PROFILE
   // ================================
 
-  async updateLastLogin(id: string): Promise<SafeUser> {
-    return this.prisma.user.update({
-      where: { id },
+  async updateLastLogin(id: string, expectedTokenVersion: number) {
+    try {
+      return await this.prisma.user.update({
+        where: {
+          id,
+          status: UserStatus.ACTIVE,
+          tokenVersion: expectedTokenVersion,
+        },
 
-      data: {
-        lastLoginAt: new Date(),
-      },
+        data: {
+          lastLoginAt: new Date(),
+        },
 
-      select: safeUserSelect,
-    });
+        select: {
+          ...safeUserSelect,
+          tokenVersion: true,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new UnauthorizedException('Invalid email or password');
+      }
+
+      throw error;
+    }
   }
 
   // ================================
@@ -227,6 +252,113 @@ export class UsersService {
   // PROTECT OWNER ACCOUNT
   // ================================
 
+  async findSessionById(id: string) {
+    return this.prisma.user.findUnique({
+      where: { id },
+
+      select: {
+        ...safeUserSelect,
+        tokenVersion: true,
+      },
+    });
+  }
+
+  // ================================
+  // UPDATE STAFF PROFILE
+  // ================================
+
+  async updateStaffStatus(id: string, dto: UpdateStaffStatusDto) {
+    const existingUser = await this.ensureStaffAccount(id);
+
+    if (existingUser.status === dto.status) {
+      return {
+        message: 'Account status is already up to date',
+        user: existingUser,
+      };
+    }
+
+    try {
+      const user = await this.prisma.user.update({
+        where: {
+          id,
+          role: UserRole.STAFF,
+          status: existingUser.status,
+        },
+
+        data: {
+          status: dto.status,
+
+          tokenVersion: {
+            increment: 1,
+          },
+        },
+
+        select: safeUserSelect,
+      });
+
+      return {
+        message: 'Staff account status updated successfully',
+        user,
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new ConflictException(
+          'Account changed concurrently. Refresh and try again.',
+        );
+      }
+
+      this.handleDatabaseError(error);
+    }
+  }
+
+  async resetStaffPassword(id: string, dto: ResetStaffPasswordDto) {
+    await this.ensureStaffAccount(id);
+
+    if (
+      dto.newPassword.length < 12 ||
+      Buffer.byteLength(dto.newPassword, 'utf8') > 72
+    ) {
+      throw new BadRequestException(
+        'Password must contain at least 12 characters and no more than 72 UTF-8 bytes',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+
+    try {
+      const user = await this.prisma.user.update({
+        where: {
+          id,
+          role: UserRole.STAFF,
+        },
+
+        data: {
+          passwordHash,
+
+          tokenVersion: {
+            increment: 1,
+          },
+        },
+
+        select: safeUserSelect,
+      });
+
+      return {
+        message: 'Staff password reset successfully',
+        user,
+      };
+    } catch (error) {
+      this.handleDatabaseError(error);
+    }
+  }
+
+  // ================================
+  // UPDATE STAFF ACCOUNT STATUS
+  // ================================
+
   private handleDatabaseError(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === 'P2002') {
@@ -244,7 +376,7 @@ export class UsersService {
   }
 
   // ================================
-  // UPDATE STAFF PROFILE
+  // RESET STAFF PASSWORD
   // ================================
 
   private async ensureStaffAccount(id: string): Promise<SafeUser> {

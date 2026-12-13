@@ -167,6 +167,8 @@ model User {
   role   UserRole   @default(STAFF)
   status UserStatus @default(ACTIVE)
 
+  tokenVersion Int @default(0)
+
   lastLoginAt DateTime?
 
   createdAt DateTime @default(now())

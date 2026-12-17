@@ -53,14 +53,14 @@ export const dashboardNavigation: NavigationGroup[] = [
         href: "/products",
         icon: Shirt,
         permission: PERMISSIONS.PRODUCTS_VIEW,
-        comingSoon: true,
+        comingSoon: false,
       },
       {
         title: "Inventory",
         href: "/inventory",
         icon: Package,
         permission: PERMISSIONS.INVENTORY_VIEW,
-        comingSoon: true,
+        comingSoon: false,
       },
       {
         title: "Orders",

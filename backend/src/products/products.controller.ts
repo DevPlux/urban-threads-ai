@@ -19,6 +19,10 @@ import { UpdateProductDto } from './dto/update-product.dto.js';
 
 import { CreateVariantDto } from './dto/create-variant.dto.js';
 
+import { UpdateVariantDto } from './dto/update-variant.dto.js';
+
+import { UpdateVariantStatusDto } from './dto/update-variant-status.dto.js';
+
 import { Roles } from '../auth/decorators/roles.decorator.js';
 
 @Controller('products')
@@ -43,6 +47,16 @@ export class ProductsController {
   @Roles(UserRole.OWNER)
   findAllForManagement() {
     return this.productsService.findAllForManagement();
+  }
+
+  // ================================
+  // MANAGEMENT PRODUCT DETAILS
+  // ================================
+
+  @Get('management/:id')
+  @Roles(UserRole.OWNER)
+  findByIdForManagement(@Param('id', ParseUUIDPipe) id: string) {
+    return this.productsService.findByIdForManagement(id);
   }
 
   // ================================
@@ -111,6 +125,40 @@ export class ProductsController {
   }
 
   // ================================
+  // UPDATE PRODUCT VARIANT
+  // ================================
+
+  @Patch(':id/variants/:variantId')
+  @Roles(UserRole.OWNER)
+  updateVariant(
+    @Param('id', ParseUUIDPipe) id: string,
+
+    @Param('variantId', ParseUUIDPipe)
+    variantId: string,
+
+    @Body() dto: UpdateVariantDto,
+  ) {
+    return this.productsService.updateVariant(id, variantId, dto);
+  }
+
+  // ================================
+  // UPDATE VARIANT STATUS
+  // ================================
+
+  @Patch(':id/variants/:variantId/status')
+  @Roles(UserRole.OWNER)
+  updateVariantStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+
+    @Param('variantId', ParseUUIDPipe)
+    variantId: string,
+
+    @Body() dto: UpdateVariantStatusDto,
+  ) {
+    return this.productsService.updateVariantStatus(id, variantId, dto);
+  }
+
+  // ================================
   // ARCHIVE PRODUCT
   // ================================
 
@@ -118,5 +166,15 @@ export class ProductsController {
   @Roles(UserRole.OWNER)
   archive(@Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.archive(id);
+  }
+
+  // ================================
+  // REACTIVATE PRODUCT
+  // ================================
+
+  @Patch(':id/reactivate')
+  @Roles(UserRole.OWNER)
+  reactivate(@Param('id', ParseUUIDPipe) id: string) {
+    return this.productsService.reactivate(id);
   }
 }

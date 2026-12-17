@@ -129,15 +129,48 @@ export class InventoryService {
   }
 
   // ================================
-  // LOW STOCK PRODUCTS
+  // INVENTORY DASHBOARD SUMMARY
   // ================================
 
   async getSummary() {
     const inventory = await this.findAll();
 
+    // ================================
+    // ACTIVE CATALOGUE INVENTORY
+    // ================================
+
     const activeInventory = inventory.filter(
       (item) => item.isActive && item.productStatus === 'ACTIVE',
     );
+
+    // ================================
+    // EXCLUDED INVENTORY
+    // ================================
+
+    const excludedInventory = inventory.filter(
+      (item) => !item.isActive || item.productStatus !== 'ACTIVE',
+    );
+
+    // ================================
+    // WAREHOUSE TOTALS
+    // ================================
+
+    const totalPhysicalStock = inventory.reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    );
+
+    const totalWarehouseReservedStock = inventory.reduce(
+      (sum, item) => sum + item.reservedStock,
+      0,
+    );
+
+    const totalWarehouseAvailableStock =
+      totalPhysicalStock - totalWarehouseReservedStock;
+
+    // ================================
+    // ACTIVE INVENTORY TOTALS
+    // ================================
 
     const totalQuantity = activeInventory.reduce(
       (sum, item) => sum + item.quantity,
@@ -154,6 +187,27 @@ export class InventoryService {
       0,
     );
 
+    // ================================
+    // EXCLUDED INVENTORY TOTALS
+    // ================================
+
+    const excludedPhysicalStock = excludedInventory.reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    );
+
+    const excludedReservedStock = excludedInventory.reduce(
+      (sum, item) => sum + item.reservedStock,
+      0,
+    );
+
+    const excludedAvailableStock =
+      excludedPhysicalStock - excludedReservedStock;
+
+    // ================================
+    // STOCK HEALTH
+    // ================================
+
     const availableVariants = activeInventory.filter(
       (item) => item.stockStatus === 'AVAILABLE',
     ).length;
@@ -166,7 +220,33 @@ export class InventoryService {
       (item) => item.stockStatus === 'OUT_OF_STOCK',
     ).length;
 
+    const sellableVariants = activeInventory.filter(
+      (item) => item.availableStock > 0,
+    ).length;
+
+    // ================================
+    // PRODUCT AND VARIANT STATUS
+    // ================================
+
+    const inactiveVariantRecords = inventory.filter(
+      (item) => !item.isActive,
+    ).length;
+
+    const inactiveProductRecords = inventory.filter(
+      (item) => item.productStatus === 'INACTIVE',
+    ).length;
+
+    const archivedProductRecords = inventory.filter(
+      (item) => item.productStatus === 'ARCHIVED',
+    ).length;
+
+    // ================================
+    // SUMMARY RESPONSE
+    // ================================
+
     return {
+      // Existing response contract
+
       totalInventoryRecords: inventory.length,
       activeVariants: activeInventory.length,
 
@@ -177,6 +257,31 @@ export class InventoryService {
       availableVariants,
       lowStockVariants,
       outOfStockVariants,
+
+      // Extended warehouse statistics
+
+      totalPhysicalStock,
+      totalWarehouseReservedStock,
+      totalWarehouseAvailableStock,
+
+      // Sellable inventory
+
+      totalSellableStock: totalAvailable,
+      sellableVariants,
+
+      // Excluded inventory
+
+      excludedInventoryRecords: excludedInventory.length,
+
+      excludedPhysicalStock,
+      excludedReservedStock,
+      excludedAvailableStock,
+
+      // Lifecycle statistics
+
+      inactiveVariantRecords,
+      inactiveProductRecords,
+      archivedProductRecords,
 
       generatedAt: new Date(),
     };
@@ -409,20 +514,46 @@ export class InventoryService {
   // CONTROLLED STOCK ADJUSTMENT
   // ================================
 
+  // ================================
+  // FORMAT INVENTORY RESPONSE
+  // ================================
+
   private formatInventory(inventory: InventoryWithRelations) {
     const availableStock = inventory.quantity - inventory.reservedStock;
 
     const variant = inventory.variant;
     const product = variant.product;
 
+    // ================================
+    // CATALOGUE ELIGIBILITY
+    // ================================
+
+    const isCatalogueActive = product.status === 'ACTIVE' && variant.isActive;
+
+    const sellableStock = isCatalogueActive ? availableStock : 0;
+
+    const isSellable = sellableStock > 0;
+
+    // ================================
+    // RESPONSE
+    // ================================
+
     return {
       id: inventory.id,
+
+      // Product information
 
       productId: product.id,
       productCode: product.productCode,
       productName: product.name,
+
       category: product.category.name,
+      categoryId: product.category.id,
+
       productStatus: product.status,
+      imageUrl: product.imageUrl,
+
+      // Variant information
 
       variantId: variant.id,
       sku: variant.sku,
@@ -430,16 +561,30 @@ export class InventoryService {
       size: variant.size,
       isActive: variant.isActive,
 
+      // Pricing
+
       price: (variant.price ?? product.basePrice).toFixed(2),
 
       currency: 'LKR',
+
+      // Inventory quantities
 
       quantity: inventory.quantity,
       reservedStock: inventory.reservedStock,
       availableStock,
       lowStockLevel: inventory.lowStockLevel,
 
+      // Stock health
+
       stockStatus: this.getStockStatus(availableStock, inventory.lowStockLevel),
+
+      // Catalogue eligibility
+
+      isCatalogueActive,
+      isSellable,
+      sellableStock,
+
+      // Timestamps
 
       createdAt: inventory.createdAt,
       updatedAt: inventory.updatedAt,

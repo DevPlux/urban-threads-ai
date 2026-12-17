@@ -1,12 +1,12 @@
 import {
-    IsEnum,
-    IsInt,
-    IsString,
-    IsNotEmpty,
-    IsOptional,
-    Min,
-    Max,
-    MaxLength,
+  IsEnum,
+  IsInt,
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  Min,
+  Max,
+  MaxLength,
 } from 'class-validator';
 
 import { Transform } from 'class-transformer';
@@ -16,9 +16,9 @@ import { Transform } from 'class-transformer';
 // ================================
 
 export enum StockAdjustmentOperation {
-    STOCK_IN = 'STOCK_IN',
-    STOCK_OUT = 'STOCK_OUT',
-    ADJUSTMENT = 'ADJUSTMENT',
+  STOCK_IN = 'STOCK_IN',
+  STOCK_OUT = 'STOCK_OUT',
+  ADJUSTMENT = 'ADJUSTMENT',
 }
 
 // ================================
@@ -26,26 +26,39 @@ export enum StockAdjustmentOperation {
 // ================================
 
 export class AdjustStockDto {
-    @IsEnum(StockAdjustmentOperation)
-    operation!: StockAdjustmentOperation;
+  @IsEnum(StockAdjustmentOperation)
+  operation!: StockAdjustmentOperation;
 
-    @IsInt()
-    @Min(0)
-    @Max(1000000)
-    quantity!: number;
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  quantity!: number;
 
-    @Transform(({ value }) =>
-        typeof value === 'string'
-            ? value.trim()
-            : value,
-    )
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(500)
-    reason!: string;
+  // ================================
+  // ADJUSTMENT REASON
+  // ================================
 
-    @IsOptional()
-    @IsString()
-    @MaxLength(100)
-    reference?: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+
+  // ================================
+  // OPTIONAL REFERENCE
+  // ================================
+
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+
+    const reference = value.trim();
+
+    return reference.length > 0 ? reference : undefined;
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  reference?: string;
 }

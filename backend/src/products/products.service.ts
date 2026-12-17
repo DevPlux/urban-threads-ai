@@ -12,6 +12,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { CreateVariantDto } from './dto/create-variant.dto.js';
+import { UpdateVariantDto } from './dto/update-variant.dto.js';
+import { UpdateVariantStatusDto } from './dto/update-variant-status.dto.js';
 
 // ================================
 // PRODUCT RELATION CONFIGURATION
@@ -28,6 +30,25 @@ const productInclude = {
     include: {
       inventory: true,
     },
+  },
+} satisfies Prisma.ProductInclude;
+
+const managementProductInclude = {
+  category: true,
+
+  variants: {
+    include: {
+      inventory: true,
+    },
+
+    orderBy: [
+      {
+        color: 'asc',
+      },
+      {
+        size: 'asc',
+      },
+    ],
   },
 } satisfies Prisma.ProductInclude;
 
@@ -71,6 +92,43 @@ export class ProductsService {
       },
 
       include: productInclude,
+    });
+
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+
+    return this.formatProduct(product);
+  }
+
+  // ================================
+  // MANAGEMENT PRODUCT DETAILS
+  // ================================
+
+  async findByIdForManagement(id: string) {
+    const product = await this.prisma.product.findUnique({
+      where: {
+        id,
+      },
+
+      include: {
+        ...productInclude,
+
+        variants: {
+          include: {
+            inventory: true,
+          },
+
+          orderBy: [
+            {
+              color: 'asc',
+            },
+            {
+              size: 'asc',
+            },
+          ],
+        },
+      },
     });
 
     if (!product) {
@@ -252,58 +310,136 @@ export class ProductsService {
   // GENERATE PRODUCT SLUG
   // ================================
 
+  // ================================
+  // UPDATE PRODUCT
+  // ================================
+
   async update(id: string, dto: UpdateProductDto) {
-    if (dto.categoryId !== undefined) {
-      const category = await this.prisma.category.findUnique({
-        where: {
-          id: dto.categoryId,
-        },
-      });
-
-      if (!category) {
-        throw new NotFoundException('Category not found');
-      }
-    }
-
     try {
-      const product = await this.prisma.product.update({
-        where: { id },
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // ================================
+          // FIND EXISTING PRODUCT
+          // ================================
 
-        data: {
-          ...(dto.name !== undefined && {
-            name: dto.name,
-            slug: this.generateSlug(dto.name),
-          }),
+          const existingProduct = await tx.product.findUnique({
+            where: {
+              id,
+            },
 
-          ...(dto.description !== undefined && {
-            description: dto.description,
-          }),
+            select: {
+              id: true,
+              status: true,
+            },
+          });
 
-          ...(dto.material !== undefined && {
-            material: dto.material,
-          }),
+          if (!existingProduct) {
+            throw new NotFoundException('Product not found');
+          }
 
-          ...(dto.basePrice !== undefined && {
-            basePrice: new Prisma.Decimal(dto.basePrice),
-          }),
+          // ================================
+          // CATEGORY VALIDATION
+          // ================================
 
-          ...(dto.imageUrl !== undefined && {
-            imageUrl: dto.imageUrl,
-          }),
+          if (dto.categoryId !== undefined) {
+            const category = await tx.category.findUnique({
+              where: {
+                id: dto.categoryId,
+              },
 
-          ...(dto.categoryId !== undefined && {
-            categoryId: dto.categoryId,
-          }),
+              select: {
+                id: true,
+              },
+            });
 
-          ...(dto.status !== undefined && {
-            status: dto.status,
-          }),
+            if (!category) {
+              throw new NotFoundException('Category not found');
+            }
+          }
+
+          // ================================
+          // STATUS TRANSITION VALIDATION
+          // ================================
+
+          if (dto.status !== undefined) {
+            await this.validateStatusTransition(
+              tx,
+              id,
+              existingProduct.status,
+              dto.status,
+            );
+          }
+
+          // ================================
+          // BUILD UPDATE DATA
+          // ================================
+
+          const data: Prisma.ProductUncheckedUpdateInput = {
+            ...(dto.name !== undefined && {
+              name: dto.name,
+              slug: this.generateSlug(dto.name),
+            }),
+
+            ...(dto.description !== undefined && {
+              description: dto.description,
+            }),
+
+            ...(dto.material !== undefined && {
+              material: dto.material,
+            }),
+
+            ...(dto.basePrice !== undefined && {
+              basePrice: new Prisma.Decimal(dto.basePrice),
+            }),
+
+            ...(dto.imageUrl !== undefined && {
+              imageUrl: dto.imageUrl,
+            }),
+
+            ...(dto.categoryId !== undefined && {
+              categoryId: dto.categoryId,
+            }),
+
+            ...(dto.status !== undefined && {
+              status: dto.status,
+            }),
+          };
+
+          // ================================
+          // REJECT EMPTY UPDATES
+          // ================================
+
+          if (Object.keys(data).length === 0) {
+            throw new BadRequestException(
+              'At least one update field is required',
+            );
+          }
+
+          // ================================
+          // UPDATE PRODUCT
+          // ================================
+
+          const product = await tx.product.update({
+            where: {
+              id,
+            },
+
+            data,
+
+            include: managementProductInclude,
+          });
+
+          return this.formatProduct(product);
         },
 
-        include: productInclude,
-      });
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 
-      return this.formatProduct(product);
+          maxWait: 5000,
+
+          timeout: 15000,
+        },
+      );
     } catch (error) {
       this.handleDatabaseError(error);
     }
@@ -428,28 +564,261 @@ export class ProductsService {
   }
 
   // ================================
-  // MANAGEMENT PRODUCT LIST
+  // UPDATE PRODUCT VARIANT
   // ================================
 
-  async archive(id: string) {
-    try {
-      const product = await this.prisma.product.update({
-        where: { id },
+  async updateVariant(
+    productId: string,
+    variantId: string,
+    dto: UpdateVariantDto,
+  ) {
+    if (dto.price === undefined && dto.lowStockLevel === undefined) {
+      throw new BadRequestException('At least one update field is required');
+    }
 
-        data: {
-          status: ProductStatus.ARCHIVED,
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // ================================
+          // FIND VARIANT
+          // ================================
+
+          const variant = await tx.productVariant.findFirst({
+            where: {
+              id: variantId,
+              productId,
+            },
+
+            include: {
+              product: true,
+              inventory: true,
+            },
+          });
+
+          if (!variant) {
+            throw new NotFoundException('Product variant not found');
+          }
+
+          // ================================
+          // PRODUCT STATUS VALIDATION
+          // ================================
+
+          if (variant.product.status === ProductStatus.ARCHIVED) {
+            throw new BadRequestException(
+              'Cannot update variants of an archived product',
+            );
+          }
+
+          // ================================
+          // INVENTORY VALIDATION
+          // ================================
+
+          if (dto.lowStockLevel !== undefined && !variant.inventory) {
+            throw new ConflictException('Variant inventory record is missing');
+          }
+
+          // ================================
+          // UPDATE VARIANT PRICING
+          // ================================
+
+          if (dto.price !== undefined) {
+            await tx.productVariant.update({
+              where: {
+                id: variantId,
+              },
+
+              data: {
+                price:
+                  dto.price === null ? null : new Prisma.Decimal(dto.price),
+              },
+            });
+          }
+
+          // ================================
+          // UPDATE LOW STOCK THRESHOLD
+          // ================================
+
+          if (dto.lowStockLevel !== undefined && variant.inventory) {
+            await tx.inventory.update({
+              where: {
+                id: variant.inventory.id,
+              },
+
+              data: {
+                lowStockLevel: dto.lowStockLevel,
+              },
+            });
+          }
+
+          // ================================
+          // RETRIEVE UPDATED VARIANT
+          // ================================
+
+          const updatedVariant = await tx.productVariant.findUniqueOrThrow({
+            where: {
+              id: variantId,
+            },
+
+            include: {
+              product: true,
+              inventory: true,
+            },
+          });
+
+          return {
+            message: 'Product variant updated successfully',
+
+            variant: this.formatManagedVariant(updatedVariant),
+          };
         },
 
-        include: productInclude,
-      });
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 
-      return {
-        message: 'Product archived successfully',
-        product: this.formatProduct(product),
-      };
+          maxWait: 5000,
+          timeout: 15000,
+        },
+      );
     } catch (error) {
       this.handleDatabaseError(error);
     }
+  }
+
+  // ================================
+  // UPDATE VARIANT ACTIVITY STATUS
+  // ================================
+
+  async updateVariantStatus(
+    productId: string,
+    variantId: string,
+    dto: UpdateVariantStatusDto,
+  ) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // ================================
+          // FIND VARIANT
+          // ================================
+
+          const variant = await tx.productVariant.findFirst({
+            where: {
+              id: variantId,
+              productId,
+            },
+
+            include: {
+              product: true,
+              inventory: true,
+            },
+          });
+
+          if (!variant) {
+            throw new NotFoundException('Product variant not found');
+          }
+
+          // ================================
+          // REACTIVATION VALIDATION
+          // ================================
+
+          if (
+            dto.isActive &&
+            variant.product.status === ProductStatus.ARCHIVED
+          ) {
+            throw new BadRequestException(
+              'Cannot activate a variant of an archived product',
+            );
+          }
+
+          // ================================
+          // INVENTORY VALIDATION
+          // ================================
+
+          if (!variant.inventory) {
+            throw new ConflictException('Variant inventory record is missing');
+          }
+
+          // ================================
+          // RESERVED STOCK PROTECTION
+          // ================================
+
+          if (!dto.isActive && variant.inventory.reservedStock > 0) {
+            throw new ConflictException(
+              'Cannot deactivate a variant with reserved stock',
+            );
+          }
+
+          // ================================
+          // UNCHANGED STATUS
+          // ================================
+
+          if (variant.isActive === dto.isActive) {
+            return {
+              message: dto.isActive
+                ? 'Product variant is already active'
+                : 'Product variant is already inactive',
+
+              variant: this.formatManagedVariant(variant),
+            };
+          }
+
+          // ================================
+          // UPDATE VARIANT STATUS
+          // ================================
+
+          const updatedVariant = await tx.productVariant.update({
+            where: {
+              id: variantId,
+            },
+
+            data: {
+              isActive: dto.isActive,
+            },
+
+            include: {
+              product: true,
+              inventory: true,
+            },
+          });
+
+          // ================================
+          // SUCCESS RESPONSE
+          // ================================
+
+          return {
+            message: dto.isActive
+              ? 'Product variant activated successfully'
+              : 'Product variant deactivated successfully',
+
+            variant: this.formatManagedVariant(updatedVariant),
+          };
+        },
+
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+
+          maxWait: 5000,
+          timeout: 15000,
+        },
+      );
+    } catch (error) {
+      this.handleDatabaseError(error);
+    }
+  }
+
+  // ================================
+  // ARCHIVE PRODUCT
+  // ================================
+
+  async archive(id: string) {
+    return this.changeProductStatus(id, ProductStatus.ARCHIVED);
+  }
+
+  // ================================
+  // REACTIVATE PRODUCT
+  // ================================
+
+  async reactivate(id: string) {
+    return this.changeProductStatus(id, ProductStatus.ACTIVE);
   }
 
   // ================================
@@ -473,8 +842,84 @@ export class ProductsService {
   }
 
   // ================================
-  // UPDATE PRODUCT
+  // MANAGED VARIANT RESPONSE FORMATTER
   // ================================
+
+  private formatManagedVariant(
+    variant: Prisma.ProductVariantGetPayload<{
+      include: {
+        product: true;
+        inventory: true;
+      };
+    }>,
+  ) {
+    const inventory = variant.inventory;
+
+    const availableStock = inventory
+      ? inventory.quantity - inventory.reservedStock
+      : null;
+
+    return {
+      id: variant.id,
+
+      productId: variant.productId,
+
+      productCode: variant.product.productCode,
+
+      sku: variant.sku,
+
+      color: variant.color,
+
+      size: variant.size,
+
+      isActive: variant.isActive,
+
+      // ================================
+      // PRICING
+      // ================================
+
+      price: (variant.price ?? variant.product.basePrice).toFixed(2),
+
+      customPrice: variant.price?.toFixed(2) ?? null,
+
+      usesBasePrice: variant.price === null,
+
+      currency: 'LKR',
+
+      // ================================
+      // INVENTORY
+      // ================================
+
+      availableStock,
+
+      stockStatus: this.getStockStatus(
+        availableStock,
+        inventory?.lowStockLevel ?? 5,
+      ),
+
+      inventory: inventory
+        ? {
+            id: inventory.id,
+
+            quantity: inventory.quantity,
+
+            reservedStock: inventory.reservedStock,
+
+            availableStock,
+
+            lowStockLevel: inventory.lowStockLevel,
+          }
+        : null,
+
+      // ================================
+      // TIMESTAMPS
+      // ================================
+
+      createdAt: variant.createdAt,
+
+      updatedAt: variant.updatedAt,
+    };
+  }
 
   private formatProduct(product: ProductWithRelations) {
     return {
@@ -485,7 +930,9 @@ export class ProductsService {
       description: product.description,
       material: product.material,
       imageUrl: product.imageUrl,
+
       basePrice: product.basePrice.toFixed(2),
+
       currency: 'LKR',
       status: product.status,
 
@@ -508,7 +955,21 @@ export class ProductsService {
           color: variant.color,
           size: variant.size,
 
+          // VARIANT STATUS
+
+          isActive: variant.isActive,
+
+          // PRICING
+
           price: (variant.price ?? product.basePrice).toFixed(2),
+
+          customPrice: variant.price?.toFixed(2) ?? null,
+
+          usesBasePrice: variant.price === null,
+
+          // ================================
+          // INVENTORY
+          // ================================
 
           availableStock,
 
@@ -516,6 +977,10 @@ export class ProductsService {
             availableStock,
             inventory?.lowStockLevel ?? 5,
           ),
+
+          lowStockLevel: inventory?.lowStockLevel ?? null,
+
+          reservedStock: inventory?.reservedStock ?? null,
         };
       }),
 
@@ -605,5 +1070,164 @@ export class ProductsService {
       normalizedColor.toUpperCase().replace(/[^A-Z0-9]+/g, '-');
 
     return `${productCode}-${colorCode}-${size}`;
+  }
+
+  // ================================
+  // PRODUCT STATUS TRANSITION
+  // ================================
+
+  private async validateStatusTransition(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    currentStatus: ProductStatus,
+    targetStatus: ProductStatus,
+  ): Promise<void> {
+    // Unchanged status requires no transition.
+
+    if (currentStatus === targetStatus) {
+      return;
+    }
+
+    // Prevent archived products from moving
+    // directly into the inactive state.
+
+    if (
+      currentStatus === ProductStatus.ARCHIVED &&
+      targetStatus === ProductStatus.INACTIVE
+    ) {
+      throw new BadRequestException(
+        'Reactivate the archived product before marking it inactive',
+      );
+    }
+
+    // Protect outstanding stock reservations.
+
+    if (
+      targetStatus === ProductStatus.ARCHIVED ||
+      targetStatus === ProductStatus.INACTIVE
+    ) {
+      const reservation = await tx.inventory.findFirst({
+        where: {
+          variant: {
+            productId,
+          },
+
+          reservedStock: {
+            gt: 0,
+          },
+        },
+
+        select: {
+          id: true,
+
+          reservedStock: true,
+
+          variant: {
+            select: {
+              sku: true,
+            },
+          },
+        },
+      });
+
+      if (reservation) {
+        throw new ConflictException(
+          `Cannot change product status while variant ${reservation.variant.sku} has reserved stock`,
+        );
+      }
+    }
+  }
+
+  // ================================
+  // PRODUCT LIFECYCLE ENGINE
+  // ================================
+
+  private async changeProductStatus(id: string, targetStatus: ProductStatus) {
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          // ================================
+          // FIND PRODUCT
+          // ================================
+
+          const product = await tx.product.findUnique({
+            where: {
+              id,
+            },
+
+            include: managementProductInclude,
+          });
+
+          if (!product) {
+            throw new NotFoundException('Product not found');
+          }
+
+          // ================================
+          // UNCHANGED STATUS
+          // ================================
+
+          if (product.status === targetStatus) {
+            return {
+              message:
+                targetStatus === ProductStatus.ARCHIVED
+                  ? 'Product is already archived'
+                  : 'Product is already active',
+
+              product: this.formatProduct(product),
+            };
+          }
+
+          // ================================
+          // VALIDATE TRANSITION
+          // ================================
+
+          await this.validateStatusTransition(
+            tx,
+            id,
+            product.status,
+            targetStatus,
+          );
+
+          // ================================
+          // UPDATE STATUS
+          // ================================
+
+          const updatedProduct = await tx.product.update({
+            where: {
+              id,
+            },
+
+            data: {
+              status: targetStatus,
+            },
+
+            include: managementProductInclude,
+          });
+
+          // ================================
+          // SUCCESS RESPONSE
+          // ================================
+
+          return {
+            message:
+              targetStatus === ProductStatus.ARCHIVED
+                ? 'Product archived successfully'
+                : 'Product reactivated successfully',
+
+            product: this.formatProduct(updatedProduct),
+          };
+        },
+
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+
+          maxWait: 5000,
+
+          timeout: 15000,
+        },
+      );
+    } catch (error) {
+      this.handleDatabaseError(error);
+    }
   }
 }

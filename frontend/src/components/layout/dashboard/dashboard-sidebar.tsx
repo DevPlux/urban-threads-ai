@@ -10,10 +10,18 @@ import { Button } from "@/components/ui/button";
 
 import DashboardNavigation from "./dashboard-navigation";
 
+// ================================
+// PROPS
+// ================================
+
 interface DashboardSidebarProps {
   collapsed: boolean;
   onToggle: () => void;
 }
+
+// ================================
+// DASHBOARD SIDEBAR
+// ================================
 
 export default function DashboardSidebar({
   collapsed,
@@ -21,9 +29,11 @@ export default function DashboardSidebar({
 }: DashboardSidebarProps) {
   return (
     <aside
+      id="dashboard-sidebar"
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0",
-        "flex-col border-r border-sidebar-border",
+        "hidden h-full min-h-0 shrink-0",
+        "flex-col overflow-hidden",
+        "border-r border-sidebar-border",
         "bg-sidebar text-sidebar-foreground",
         "transition-[width] duration-300 ease-in-out",
         "motion-reduce:transition-none",
@@ -71,14 +81,17 @@ export default function DashboardSidebar({
         </Button>
       </div>
 
-      {/* SCROLLABLE NAVIGATION */}
+      {/* INDEPENDENT SCROLLABLE NAVIGATION */}
 
       <div
+        id="dashboard-sidebar-navigation"
         className="
-                    min-h-0 flex-1
-                    overflow-y-auto overflow-x-hidden
-                    overscroll-contain pb-4
-                "
+          min-h-0 min-w-0 flex-1
+          overflow-y-auto
+          overflow-x-hidden
+          overscroll-contain
+          pb-4
+        "
       >
         <DashboardNavigation collapsed={collapsed} />
       </div>
@@ -103,9 +116,9 @@ export default function DashboardSidebar({
         >
           <CircleCheck
             className="
-                            size-4 shrink-0
-                            text-[var(--ut-success)]
-                        "
+              size-4 shrink-0
+              text-[var(--ut-success)]
+            "
             aria-hidden="true"
           />
 
@@ -115,9 +128,9 @@ export default function DashboardSidebar({
 
               <p
                 className="
-                                    truncate text-[10px]
-                                    text-muted-foreground
-                                "
+                  truncate text-[10px]
+                  text-muted-foreground
+                "
               >
                 Urban Threads
               </p>

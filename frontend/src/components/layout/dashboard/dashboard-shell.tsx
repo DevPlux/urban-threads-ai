@@ -12,7 +12,7 @@ import DashboardHeader from "./dashboard-header";
 const SIDEBAR_STORAGE_KEY = "urban-threads-sidebar-collapsed";
 
 // ================================
-// DASHBOARD SHELL PROPS
+// PROPS
 // ================================
 
 interface DashboardShellProps {
@@ -30,7 +30,7 @@ export default function DashboardShell({
 }: DashboardShellProps) {
   const [collapsed, setCollapsed] = useState(false);
 
-  // Restore the saved sidebar preference.
+  // Restore sidebar preference.
 
   useEffect(() => {
     try {
@@ -40,12 +40,11 @@ export default function DashboardShell({
         setCollapsed(savedPreference === "true");
       }
     } catch {
-      // Storage may be unavailable.
-      // Keep the default sidebar state.
+      // Keep default sidebar state.
     }
   }, []);
 
-  // Toggle and persist the sidebar preference.
+  // Toggle sidebar.
 
   function handleSidebarToggle() {
     const nextCollapsed = !collapsed;
@@ -55,34 +54,35 @@ export default function DashboardShell({
     try {
       window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(nextCollapsed));
     } catch {
-      // The sidebar still works without storage.
+      // Sidebar works without storage.
     }
   }
 
   return (
     <div
+      id="dashboard-shell"
       className="
-                flex min-h-dvh
-                w-full min-w-0
-                bg-background
-                text-foreground
-            "
+        flex h-dvh max-h-dvh
+        w-full min-w-0
+        overflow-hidden
+        bg-background text-foreground
+      "
     >
       {/* ACCESSIBILITY */}
 
       <a
         href="#dashboard-main"
         className="
-                    sr-only
-                    focus:not-sr-only
-                    focus:fixed
-                    focus:left-4 focus:top-4
-                    focus:z-50
-                    focus:rounded-lg
-                    focus:bg-primary
-                    focus:px-4 focus:py-3
-                    focus:text-primary-foreground
-                "
+          sr-only
+          focus:not-sr-only
+          focus:fixed
+          focus:left-4 focus:top-4
+          focus:z-50
+          focus:rounded-lg
+          focus:bg-primary
+          focus:px-4 focus:py-3
+          focus:text-primary-foreground
+        "
       >
         Skip to main content
       </a>
@@ -95,35 +95,39 @@ export default function DashboardShell({
 
       <div
         className="
-                    flex min-h-dvh
-                    min-w-0 flex-1
-                    flex-col
-                "
+          flex h-full min-h-0
+          min-w-0 flex-1 flex-col
+          overflow-hidden
+        "
       >
+        {/* STATIONARY HEADER */}
+
         <DashboardHeader accountMenu={accountMenu} />
 
-        {/* PAGE CONTENT */}
+        {/* INDEPENDENT SCROLLABLE CONTENT */}
 
         <main
           id="dashboard-main"
           tabIndex={-1}
           className="
-                        w-full min-w-0
-                        flex-1
-                        outline-none
-                    "
+            min-h-0 w-full min-w-0
+            flex-1
+            overflow-y-auto
+            overflow-x-hidden
+            overscroll-contain
+            outline-none
+          "
         >
           <div
             className="
-                            mx-auto w-full
-                            min-w-0
-                            max-w-[1920px]
-                            px-4 py-5
-                            sm:px-6 sm:py-6
-                            lg:px-6 lg:py-8
-                            xl:px-8
-                            2xl:px-10
-                        "
+              mx-auto w-full min-w-0
+              max-w-[1920px]
+              px-4 py-5
+              sm:px-6 sm:py-6
+              lg:px-6 lg:py-8
+              xl:px-8
+              2xl:px-10
+            "
           >
             {children}
           </div>

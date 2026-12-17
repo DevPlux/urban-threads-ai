@@ -10,25 +10,36 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { CreateCategoryDto } from './dto/create-category.dto.js';
+
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
+
+// ================================
+// CATEGORY RESPONSE INCLUDE
+// ================================
+
+const categoryInclude = {
+  _count: {
+    select: {
+      products: true,
+    },
+  },
+} satisfies Prisma.CategoryInclude;
+
+// ================================
+// CATEGORIES SERVICE
+// ================================
 
 @Injectable()
 export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
   // ================================
-  // GENERATE CATEGORY SLUG
+  // GET ALL CATEGORIES
   // ================================
 
   async findAll() {
     return this.prisma.category.findMany({
-      include: {
-        _count: {
-          select: {
-            products: true,
-          },
-        },
-      },
+      include: categoryInclude,
 
       orderBy: {
         name: 'asc',
@@ -37,20 +48,14 @@ export class CategoriesService {
   }
 
   // ================================
-  // HANDLE DATABASE ERRORS
+  // GET CATEGORY BY ID
   // ================================
 
   async findById(id: string) {
     const category = await this.prisma.category.findUnique({
       where: { id },
 
-      include: {
-        _count: {
-          select: {
-            products: true,
-          },
-        },
-      },
+      include: categoryInclude,
     });
 
     if (!category) {
@@ -61,7 +66,7 @@ export class CategoriesService {
   }
 
   // ================================
-  // GET ALL CATEGORIES
+  // CREATE CATEGORY
   // ================================
 
   async create(dto: CreateCategoryDto) {
@@ -69,9 +74,13 @@ export class CategoriesService {
       return await this.prisma.category.create({
         data: {
           name: dto.name.trim(),
+
           slug: this.generateSlug(dto.name),
-          description: dto.description ?? null,
+
+          description: dto.description?.trim() || null,
         },
+
+        include: categoryInclude,
       });
     } catch (error) {
       this.handleDatabaseError(error);
@@ -79,10 +88,14 @@ export class CategoriesService {
   }
 
   // ================================
-  // GET CATEGORY BY ID
+  // UPDATE CATEGORY
   // ================================
 
   async update(id: string, dto: UpdateCategoryDto) {
+    if (dto.name === undefined && dto.description === undefined) {
+      throw new BadRequestException('At least one update field is required');
+    }
+
     await this.findById(id);
 
     try {
@@ -92,13 +105,16 @@ export class CategoriesService {
         data: {
           ...(dto.name !== undefined && {
             name: dto.name.trim(),
+
             slug: this.generateSlug(dto.name),
           }),
 
           ...(dto.description !== undefined && {
-            description: dto.description,
+            description: dto.description?.trim() || null,
           }),
         },
+
+        include: categoryInclude,
       });
     } catch (error) {
       this.handleDatabaseError(error);
@@ -106,7 +122,7 @@ export class CategoriesService {
   }
 
   // ================================
-  // CREATE CATEGORY
+  // GENERATE CATEGORY SLUG
   // ================================
 
   private generateSlug(name: string): string {
@@ -126,7 +142,7 @@ export class CategoriesService {
   }
 
   // ================================
-  // UPDATE CATEGORY
+  // HANDLE DATABASE ERRORS
   // ================================
 
   private handleDatabaseError(error: unknown): never {

@@ -36,7 +36,7 @@ export default function UserMenu() {
     ).toUpperCase() || "UT";
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"

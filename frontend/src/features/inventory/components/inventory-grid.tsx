@@ -19,11 +19,32 @@ import InventoryAvailabilityBadge from "./inventory-availability-badge";
 
 import InventoryQuantities from "./inventory-quantities";
 
+import InventoryRecordActions from "./inventory-record-actions";
+
+// ================================
+// PROPS
+// ================================
+
 interface InventoryGridProps {
   records: InventoryRecord[];
+
+  canManage: boolean;
+
+  onAdjustStock: (record: InventoryRecord) => void;
+
+  actionsDisabled?: boolean;
 }
 
-export default function InventoryGrid({ records }: InventoryGridProps) {
+// ================================
+// INVENTORY GRID
+// ================================
+
+export default function InventoryGrid({
+  records,
+  canManage,
+  onAdjustStock,
+  actionsDisabled = false,
+}: InventoryGridProps) {
   return (
     <div
       className="
@@ -55,7 +76,8 @@ export default function InventoryGrid({ records }: InventoryGridProps) {
                 imageUrl={record.imageUrl}
                 name={record.productName}
                 className="
-                  size-14 shrink-0 rounded-lg
+                  size-14 shrink-0
+                  rounded-lg
                 "
                 iconClassName="size-6"
               />
@@ -70,21 +92,11 @@ export default function InventoryGrid({ records }: InventoryGridProps) {
                   {record.productName}
                 </h3>
 
-                <p
-                  className="
-                    mt-1 break-all font-mono
-                    text-xs text-muted-foreground
-                  "
-                >
+                <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
                   {record.sku}
                 </p>
 
-                <p
-                  className="
-                    mt-1 text-xs
-                    text-muted-foreground
-                  "
-                >
+                <p className="mt-1 text-xs text-muted-foreground">
                   {record.color} / {record.size}
                 </p>
               </div>
@@ -98,21 +110,11 @@ export default function InventoryGrid({ records }: InventoryGridProps) {
                 justify-between gap-2
               "
             >
-              <span
-                className="
-                  break-words text-xs
-                  text-muted-foreground
-                "
-              >
+              <span className="break-words text-xs text-muted-foreground">
                 {record.category}
               </span>
 
-              <span
-                className="
-                  text-sm font-semibold
-                  tabular-nums
-                "
-              >
+              <span className="text-sm font-semibold tabular-nums">
                 {formatProductPrice(record.price)}
               </span>
             </div>
@@ -140,7 +142,8 @@ export default function InventoryGrid({ records }: InventoryGridProps) {
               <div
                 className="
                   flex flex-wrap items-center
-                  justify-between gap-2 text-xs
+                  justify-between gap-2
+                  text-xs
                 "
               >
                 <span className="text-muted-foreground">
@@ -152,15 +155,22 @@ export default function InventoryGrid({ records }: InventoryGridProps) {
                 </span>
               </div>
 
-              <p
-                className="
-                  text-xs leading-relaxed
-                  text-muted-foreground
-                "
-              >
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 Updated {formatInventoryDate(record.updatedAt)}
               </p>
             </div>
+
+            {/* OWNER ACTIONS */}
+
+            {/* INVENTORY RECORD ACTIONS */}
+
+            <InventoryRecordActions
+              record={record}
+              canManage={canManage}
+              onAdjustStock={onAdjustStock}
+              disabled={actionsDisabled}
+              className="h-10 w-full"
+            />
           </CardContent>
         </Card>
       ))}
